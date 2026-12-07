@@ -4,6 +4,7 @@ import { connectOpenAIAudioTranslation } from "@/lib/openaiAudioTranslationClien
 import { LOCAL_LISTEN_CHURCH_SLUG } from "@/lib/churchSlug";
 import { createTranslationWavUploader } from "@/lib/translationAudioBroadcast";
 import { createLanguageCaptionPublisher } from "@/lib/translationCaptionBroadcast";
+import { readActiveTranscriptSession } from "@/lib/activeTranscriptSession";
 import {
   clearTranslationListenState,
   saveTranslationListenState,
@@ -151,6 +152,7 @@ export function usePhoneTranslationLine(options: {
       const captions = createLanguageCaptionPublisher({
         churchSlug: slug,
         track: lineId,
+        getSessionEventId: () => readActiveTranscriptSession(churchSlugRef.current),
         getLanguage: () => ({
           label: TRANSLATION_LANGUAGE_LABELS[language],
           code: language,

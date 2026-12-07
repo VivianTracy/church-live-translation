@@ -5,6 +5,8 @@ import {
   operatorAuthErrorResponse,
   touchCurrentOperatorTranslation,
 } from "@/lib/operatorLoginAccess";
+import { TRANSCRIPT_LINE_GRACE_MS } from "@/lib/sessionTranscript";
+import { finishSessionTranscript } from "@/lib/sessionTranscriptStore";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   isSessionEventId,
@@ -38,6 +40,10 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     sessionEventId?: unknown;
     durationSeconds?: unknown;
+    ended?: unknown;
+    updateDuration?: unknown;
+    transcriptSessionId?: unknown;
+    transcriptDurationSeconds?: unknown;
   };
   const sessionEventId = isSessionEventId(body.sessionEventId)
     ? body.sessionEventId
@@ -51,24 +57,64 @@ export async function POST(request: Request) {
     );
   }
 
-  const admin = createSupabaseAdminClient();
-  const { data, error } = await admin
-    .from("translation_session_events")
-    .update({ duration_seconds: durationSeconds })
-    .eq("id", sessionEventId)
-    .eq("church_id", operator.churchId)
-    .select("id")
-    .maybeSingle();
+  const transcriptSessionId = isSessionEventId(body.transcriptSessionId)
+    ? body.transcriptSessionId
+    : sessionEventId;
+  const transcriptDurationSeconds =
+    normalizeDurationSeconds(body.transcriptDurationSeconds) ?? durationSeconds;
+  const ended = body.ended === true;
+  let recorded = false;
 
-  if (error) {
-    console.error("Translation session duration error:", error);
-    return NextResponse.json({ ok: true, recorded: false });
+  if (body.updateDuration !== false) {
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin
+      .from("translation_session_events")
+      .update({ duration_seconds: durationSeconds })
+      .eq("id", sessionEventId)
+      .eq("church_id", operator.churchId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Translation session duration error:", error);
+    } else {
+      recorded = Boolean(data?.id);
+    }
   }
 
   await touchCurrentOperatorTranslation();
 
-  return NextResponse.json({
-    ok: true,
-    recorded: Boolean(data?.id),
+  if (!ended) {
+    return NextResponse.json({
+      ok: true,
+      recorded,
+    });
+  }
+
+  await new Promise((resolve) => {
+    setTimeout(resolve, TRANSCRIPT_LINE_GRACE_MS);
   });
+
+  try {
+    const transcript = await finishSessionTranscript({
+      sessionEventId: transcriptSessionId,
+      churchId: operator.churchId,
+      churchName: operator.churchName,
+      durationSeconds: transcriptDurationSeconds,
+      email: operator.email,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      recorded,
+      transcript,
+    });
+  } catch (error) {
+    console.error("Session transcript error:", error);
+    return NextResponse.json({
+      ok: true,
+      recorded,
+      transcript: { saved: false, emailed: false },
+    });
+  }
 }

@@ -17,6 +17,10 @@ import {
   type ResolvedAudioTranslationDirection,
 } from "@/lib/audioTranslationDirection";
 import { detectSpeechLanguage } from "@/lib/detectSpeechLanguage";
+import {
+  clearActiveTranscriptSessionLater,
+  saveActiveTranscriptSession,
+} from "@/lib/activeTranscriptSession";
 import { createTranslationCaptionPublisher } from "@/lib/translationCaptionBroadcast";
 import { resolveCaptionLanguages } from "@/lib/translationCaptionTrack";
 import type {
@@ -134,6 +138,8 @@ export function useAudioTranslationOperator(options?: {
   const audioInputSourceRef = useRef<AudioInputSource>("obs-streaming");
   const sessionStartedAtRef = useRef<number | null>(null);
   const sessionEventIdRef = useRef<string | null>(null);
+  const sermonStartedAtRef = useRef<number | null>(null);
+  const sermonSessionIdRef = useRef<string | null>(null);
   const uploadWavChunkRef = useRef<((wavBase64: string) => void) | null>(null);
 
   const directionConfig = getAudioTranslationDirectionConfig(
@@ -292,8 +298,48 @@ export function useAudioTranslationOperator(options?: {
 
     if (clearEvent) {
       sessionEventIdRef.current = null;
+      sessionStartedAtRef.current = null;
     }
   }, []);
+
+  const endSermonTranscript = useCallback(() => {
+    const usageId = sessionEventIdRef.current;
+    const usageStartedAt = sessionStartedAtRef.current;
+    const sermonId = sermonSessionIdRef.current;
+    const sermonStartedAt = sermonStartedAtRef.current;
+
+    sermonSessionIdRef.current = null;
+    sermonStartedAtRef.current = null;
+    sessionEventIdRef.current = null;
+    sessionStartedAtRef.current = null;
+    clearActiveTranscriptSessionLater(churchSlug);
+
+    if (!sermonId || sermonStartedAt === null) {
+      return;
+    }
+
+    const sermonDuration = Math.max(0, Math.round((Date.now() - sermonStartedAt) / 1000));
+
+    if (usageId && usageStartedAt !== null) {
+      reportTranslationSessionDuration(
+        usageId,
+        Math.max(0, Math.round((Date.now() - usageStartedAt) / 1000)),
+        {
+          ended: true,
+          transcriptSessionId: sermonId,
+          transcriptDurationSeconds: sermonDuration,
+        }
+      );
+      return;
+    }
+
+    reportTranslationSessionDuration(sermonId, sermonDuration, {
+      ended: true,
+      updateDuration: false,
+      transcriptSessionId: sermonId,
+      transcriptDurationSeconds: sermonDuration,
+    });
+  }, [churchSlug]);
 
   const resetSessionMeters = useCallback(() => {
     flushSessionDuration(true);
@@ -301,7 +347,6 @@ export function useAudioTranslationOperator(options?: {
     setLatencyMs(null);
     setChunksUploaded(0);
     setAudienceBroadcastError("");
-    sessionStartedAtRef.current = null;
   }, [flushSessionDuration]);
 
   const applyDetectedDirection = useCallback(
@@ -353,7 +398,7 @@ export function useAudioTranslationOperator(options?: {
     [applyDetectedDirection]
   );
 
-  const tearDownConnection = useCallback(() => {
+  const tearDownConnection = useCallback((endSermon = false) => {
     connectionRef.current?.stop();
     connectionRef.current = null;
     captionPublisherRef.current?.stop();
@@ -361,8 +406,18 @@ export function useAudioTranslationOperator(options?: {
     startingRef.current = false;
     uploadWavChunkRef.current = null;
     setIsTranslating(false);
-    resetSessionMeters();
-  }, [resetSessionMeters]);
+
+    if (endSermon) {
+      endSermonTranscript();
+    } else {
+      flushSessionDuration(true);
+    }
+
+    setLevels(INITIAL_LEVELS);
+    setLatencyMs(null);
+    setChunksUploaded(0);
+    setAudienceBroadcastError("");
+  }, [endSermonTranscript, flushSessionDuration]);
 
   const startListening = useCallback(
     async (reason: "user" | "reconnect" = "user"): Promise<boolean> => {
@@ -448,6 +503,7 @@ export function useAudioTranslationOperator(options?: {
         captionPublisherRef.current?.stop();
         const captionPublisher = createTranslationCaptionPublisher({
           churchSlug,
+          getSessionEventId: () => sermonSessionIdRef.current,
           getLanguage: (track) =>
             resolveCaptionLanguages({
               sermonLanguage: sermonLanguageRef.current,
@@ -510,8 +566,19 @@ export function useAudioTranslationOperator(options?: {
             uploadWavChunkRef.current?.(wavBase64);
           },
           onSessionEvent: (sessionEventId) => {
-            if (sessionGenerationRef.current === generation) {
-              sessionEventIdRef.current = sessionEventId;
+            if (sessionGenerationRef.current !== generation) {
+              return;
+            }
+
+            sessionEventIdRef.current = sessionEventId;
+
+            if (!sermonSessionIdRef.current) {
+              sermonSessionIdRef.current = sessionEventId;
+              sermonStartedAtRef.current = sessionStartedAtRef.current ?? Date.now();
+            }
+
+            if (sermonSessionIdRef.current) {
+              saveActiveTranscriptSession(churchSlug, sermonSessionIdRef.current);
             }
           },
           onError: (message) => {
@@ -531,7 +598,7 @@ export function useAudioTranslationOperator(options?: {
               reason: lostReason,
             });
             applySession(next);
-            tearDownConnection();
+            tearDownConnection(next.status !== "reconnecting");
 
             if (next.status === "reconnecting") {
               void startListeningRef.current("reconnect");
@@ -582,6 +649,7 @@ export function useAudioTranslationOperator(options?: {
           return startListeningRef.current("reconnect");
         }
 
+        endSermonTranscript();
         return false;
       }
     },
@@ -592,6 +660,7 @@ export function useAudioTranslationOperator(options?: {
       resetSessionMeters,
       syncInputDeviceForSource,
       tearDownConnection,
+      endSermonTranscript,
     ]
   );
 
@@ -609,7 +678,8 @@ export function useAudioTranslationOperator(options?: {
     }, 15_000);
 
     const onPageHide = () => {
-      flushSessionDuration();
+      captionPublisherRef.current?.stop();
+      endSermonTranscript();
     };
 
     window.addEventListener("pagehide", onPageHide);
@@ -618,7 +688,7 @@ export function useAudioTranslationOperator(options?: {
       window.clearInterval(timer);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [flushSessionDuration, session.status]);
+  }, [endSermonTranscript, flushSessionDuration, session.status]);
 
   useEffect(() => {
     if (
@@ -664,7 +734,7 @@ export function useAudioTranslationOperator(options?: {
 
   const stopListening = useCallback(() => {
     sessionGenerationRef.current += 1;
-    tearDownConnection();
+    tearDownConnection(true);
     setMicError("");
     applySession(reduceOperatorSession(sessionRef.current, { type: "stop" }));
   }, [applySession, tearDownConnection]);

@@ -1,6 +1,7 @@
 import { withChurchSearchParam } from "@/lib/churchSlug";
 import { fetchWithTimeout } from "@/lib/fetchWithTimeout";
 import { getTranslationRelayApiUrl } from "@/lib/translationRelayUrl";
+import { isSessionEventId } from "@/lib/translationUsage";
 import {
   createCaptionTrackPublisher,
   type CaptionFeed,
@@ -17,6 +18,7 @@ export type CaptionPostBody = {
   final?: boolean;
   languageLabel?: string;
   languageCode?: string;
+  sessionEventId?: string;
 };
 
 const captionPostChains = new Map<string, Promise<void>>();
@@ -108,7 +110,14 @@ function enqueueCaptionPost(
   return result;
 }
 
-export function captionRelayError(error: unknown): string {
+function sessionEventField(getSessionEventId?: () => string | null): {
+  sessionEventId?: string;
+} {
+  const sessionEventId = getSessionEventId?.() ?? "";
+  return isSessionEventId(sessionEventId) ? { sessionEventId } : {};
+}
+
+function captionRelayError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
 
   if (message === "Failed to fetch" || message.includes("Headset translation still works")) {
@@ -184,6 +193,7 @@ export async function loadTranslationCaptions(
 export function createTranslationCaptionPublisher(options: {
   churchSlug: string;
   getLanguage: (track: CaptionTrack) => CaptionLanguage;
+  getSessionEventId?: () => string | null;
   onError: (message: string) => void;
 }) {
   let lastErrorAt = 0;
@@ -209,6 +219,7 @@ export function createTranslationCaptionPublisher(options: {
       revision: nextCaptionRevision(),
       languageLabel: language.label,
       languageCode: language.code,
+      ...sessionEventField(options.getSessionEventId),
     }).catch(report);
   };
 
@@ -257,6 +268,7 @@ export function createLanguageCaptionPublisher(options: {
   churchSlug: string;
   track: string;
   getLanguage: () => CaptionLanguage;
+  getSessionEventId?: () => string | null;
   onError: (message: string) => void;
 }) {
   let lastErrorAt = 0;
@@ -282,6 +294,7 @@ export function createLanguageCaptionPublisher(options: {
       revision: nextCaptionRevision(),
       languageLabel: language.label,
       languageCode: language.code,
+      ...sessionEventField(options.getSessionEventId),
     }).catch(report);
   });
 

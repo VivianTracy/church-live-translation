@@ -10,10 +10,12 @@ import {
   updateTranslationCaption,
 } from "@/lib/translationCaptionStore";
 import { captionFeedAfter, parseCaptionTrack } from "@/lib/translationCaptionTrack";
+import { appendSessionTranscriptLine } from "@/lib/sessionTranscriptStore";
 import {
   translationRelayJsonResponse,
   translationRelayOptionsResponse,
 } from "@/lib/translationRelayCors";
+import { isSessionEventId } from "@/lib/translationUsage";
 import {
   proxyTranslationRelay,
   shouldProxyTranslationRelay,
@@ -119,7 +121,7 @@ export async function POST(request: NextRequest) {
       return await proxyTranslationRelay(request);
     }
 
-    const { slug } = await requireListenChurchSlug(
+    const { slug, church } = await requireListenChurchSlug(
       request.nextUrl.searchParams.get("church")
     );
 
@@ -131,6 +133,7 @@ export async function POST(request: NextRequest) {
       final?: unknown;
       languageLabel?: unknown;
       languageCode?: unknown;
+      sessionEventId?: unknown;
     };
 
     try {
@@ -198,6 +201,20 @@ export async function POST(request: NextRequest) {
       languageCode: cleanLanguageCode(body.languageCode),
       revision,
     });
+
+    if (body.final === true && church && isSessionEventId(body.sessionEventId)) {
+      try {
+        await appendSessionTranscriptLine({
+          churchId: church.id,
+          sessionEventId: body.sessionEventId,
+          track,
+          languageLabel: cleanLanguageLabel(body.languageLabel),
+          text: body.text,
+        });
+      } catch (error) {
+        console.error("Transcript line error:", error);
+      }
+    }
 
     return translationRelayJsonResponse(request, { success: true });
   } catch (error) {
