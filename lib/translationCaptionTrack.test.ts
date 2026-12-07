@@ -16,12 +16,17 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("caption tracks", () => {
-  it("accepts the two public caption pages", () => {
+  it("accepts the sermon pages and each phone language", () => {
     expect(parseCaptionTrack("original")).toBe("original");
     expect(parseCaptionTrack("translation")).toBe("translation");
-    expect(parseCaptionTrack("english")).toBeNull();
+    expect(parseCaptionTrack("english")).toBe("english");
+    expect(parseCaptionTrack("es")).toBe("spanish");
+    expect(parseCaptionTrack("caption")).toBeNull();
     expect(getTranslationCaptionPath("pvccc", "original")).toBe(
       "/captions/pvccc/original"
+    );
+    expect(getTranslationCaptionPath("pvccc", "spanish")).toBe(
+      "/captions/pvccc/spanish"
     );
   });
 

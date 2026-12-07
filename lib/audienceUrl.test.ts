@@ -1,4 +1,6 @@
 import {
+  getCongregationPageUrl,
+  getOperatorGuideUrl,
   getTranslationCaptionUrl,
   getTranslationListenUrl,
 } from "@/lib/audienceUrl";
@@ -32,6 +34,23 @@ describe("audience listen URL", () => {
     expect(
       getTranslationCaptionUrl("http://localhost:3000", "pvccc", "translation")
     ).toBe("https://church-translation.vercel.app/captions/pvccc/translation");
+  });
+
+  it("builds a congregation page for each church, and keeps PVCCC on its own page", () => {
+    vi.stubEnv("NEXT_PUBLIC_AUDIENCE_URL", "https://church-translation.vercel.app/");
+
+    expect(getCongregationPageUrl("http://localhost:3000", "pvccc")).toBe(
+      "https://church-translation.vercel.app/pvccc"
+    );
+    expect(getCongregationPageUrl("http://localhost:3000", "grace")).toBe(
+      "https://church-translation.vercel.app/churches/grace"
+    );
+    expect(getOperatorGuideUrl("http://localhost:3000", "pvccc")).toBe(
+      "https://church-translation.vercel.app/pvccc/operator"
+    );
+    expect(getOperatorGuideUrl("http://localhost:3000", "grace")).toBe(
+      "https://church-translation.vercel.app/churches/grace/operator"
+    );
   });
 
   it("falls back to the current origin when no audience URL is set", () => {

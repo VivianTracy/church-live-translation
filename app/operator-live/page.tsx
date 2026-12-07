@@ -7,9 +7,8 @@ import { AudioTranslationStatusCard } from "@/components/AudioTranslationStatusC
 import { ChurchAccountCard } from "@/components/ChurchAccountCard";
 import { ChurchTranslationHeader } from "@/components/ChurchTranslationHeader";
 import { ContactFootnote } from "@/components/ContactFootnote";
+import { ChurchPagesCard } from "@/components/ChurchPagesCard";
 import { PhoneSecondLanguageCard } from "@/components/PhoneSecondLanguageCard";
-import { TranslationAudienceCard } from "@/components/TranslationAudienceCard";
-import { TranslationCaptionCard } from "@/components/TranslationCaptionCard";
 import { TranslationDirectionCard } from "@/components/TranslationDirectionCard";
 import { TranslationSetupSummary } from "@/components/TranslationSetupSummary";
 import { TranslationUsageCard } from "@/components/TranslationUsageCard";
@@ -354,13 +353,13 @@ export default function OperatorLivePage() {
               NEXT_PUBLIC_AUDIENCE_URL=https://church-translation.vercel.app
             </span>{" "}
             to <span className="font-mono">.env.local</span> and restart so the
-            QR code stays permanent for phones.
+            listener page QR codes stay permanent for phones.
           </p>
         ) : null}
 
         {usingRemoteRelay && relayOrigin ? (
           <p className="rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
-            Phone QR points to{" "}
+            Phones use{" "}
             <span className="font-mono">
               {relayOrigin}/listen/{account?.churchSlug ?? "your-church"}
             </span>
@@ -384,7 +383,7 @@ export default function OperatorLivePage() {
           </p>
         ) : null}
 
-        <TranslationAudienceCard />
+        <ChurchPagesCard />
 
         <PhoneSecondLanguageCard
           primaryLive={sessionStatus === "live"}
@@ -395,8 +394,6 @@ export default function OperatorLivePage() {
             ).outputLanguage
           }
         />
-
-        <TranslationCaptionCard />
 
         <TranslationSetupSummary
           directionLabel={formatAudioTranslationDirectionLabel(

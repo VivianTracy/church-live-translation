@@ -6,7 +6,6 @@ import {
   CAPTION_TRACKS,
   emptyCaptionSnapshot,
   type CaptionSnapshot,
-  type CaptionTrack,
 } from "@/lib/translationCaptionTrack";
 
 type CaptionUpdate = {
@@ -21,12 +20,12 @@ const localCaptions = new Map<string, CaptionSnapshot>();
 
 export function translationCaptionRedisKey(
   churchSlug: string,
-  track: CaptionTrack
+  track: string
 ): string {
   return `translation-captions:${churchSlug}:${track}`;
 }
 
-function localKey(churchSlug: string, track: CaptionTrack): string {
+function localKey(churchSlug: string, track: string): string {
   return `${churchSlug}:${track}`;
 }
 
@@ -96,7 +95,7 @@ export function parseCaptionSnapshot(raw: unknown): CaptionSnapshot | null {
 
 async function readCaptionSnapshot(
   churchSlug: string,
-  track: CaptionTrack
+  track: string
 ): Promise<CaptionSnapshot> {
   if (isLocalListenStorage()) {
     return cloneSnapshot(
@@ -119,7 +118,7 @@ async function readCaptionSnapshot(
 
 async function writeCaptionSnapshot(
   churchSlug: string,
-  track: CaptionTrack,
+  track: string,
   snapshot: CaptionSnapshot
 ): Promise<void> {
   if (isLocalListenStorage()) {
@@ -142,14 +141,14 @@ async function writeCaptionSnapshot(
 
 export async function getTranslationCaptionSnapshot(
   churchSlug: string,
-  track: CaptionTrack
+  track: string
 ): Promise<CaptionSnapshot> {
   return readCaptionSnapshot(churchSlug, track);
 }
 
 export async function updateTranslationCaption(
   churchSlug: string,
-  track: CaptionTrack,
+  track: string,
   update: CaptionUpdate
 ): Promise<CaptionSnapshot> {
   const current = await readCaptionSnapshot(churchSlug, track);
@@ -166,22 +165,28 @@ export async function updateTranslationCaption(
   return next;
 }
 
+export async function clearTranslationCaptionTrack(
+  churchSlug: string,
+  track: string,
+  revision: number
+): Promise<void> {
+  const current = await readCaptionSnapshot(churchSlug, track);
+  const next = applyCaptionClear(current, revision, Date.now());
+
+  if (!next) {
+    return;
+  }
+
+  await writeCaptionSnapshot(churchSlug, track, next);
+}
+
 export async function clearTranslationCaptionSnapshots(
   churchSlug: string,
   revision: number
 ): Promise<void> {
-  const now = Date.now();
-
   await Promise.all(
-    CAPTION_TRACKS.map(async (track) => {
-      const current = await readCaptionSnapshot(churchSlug, track);
-      const next = applyCaptionClear(current, revision, now);
-
-      if (!next) {
-        return;
-      }
-
-      await writeCaptionSnapshot(churchSlug, track, next);
-    })
+    CAPTION_TRACKS.map((track) =>
+      clearTranslationCaptionTrack(churchSlug, track, revision)
+    )
   );
 }

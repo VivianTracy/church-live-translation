@@ -1,6 +1,7 @@
 "use client";
 
 import { parseChurchSlug } from "@/lib/churchSlug";
+import { getTranslationCaptionPath } from "@/lib/translationCaptionTrack";
 import {
   fetchTranslationAudioAfter,
   TranslationAudioChunkPlayer,
@@ -16,6 +17,7 @@ import {
 import { TRANSLATION_LANGUAGE_LABELS } from "@/lib/translationLanguages";
 import {
   headsetLanguageFromPhoneLine,
+  phoneLanguageSlug,
   type TranslationAudioLine,
 } from "@/lib/translationPhoneLine";
 import {
@@ -396,6 +398,18 @@ export function TranslationListenPage({
           <p className="rounded-2xl bg-red-950 px-4 py-3 text-sm text-red-200">
             {playbackError}
           </p>
+        ) : null}
+
+        {phoneLanguage && parsedSlug ? (
+          <a
+            href={getTranslationCaptionPath(
+              parsedSlug,
+              phoneLanguageSlug(phoneLanguage)
+            )}
+            className="text-lg font-semibold text-emerald-400 hover:underline"
+          >
+            Read {TRANSLATION_LANGUAGE_LABELS[phoneLanguage]}
+          </a>
         ) : null}
 
         <p className="text-xs text-zinc-500">

@@ -5,14 +5,12 @@ import { loadTranslationCaptions } from "@/lib/translationCaptionBroadcast";
 import {
   mergeCaptionLines,
   type CaptionLine,
-  type CaptionTrack,
 } from "@/lib/translationCaptionTrack";
+import { TRANSLATION_LANGUAGE_LABELS } from "@/lib/translationLanguages";
+import { headsetLanguageFromPhoneLine } from "@/lib/translationPhoneLine";
 import { useEffect, useRef, useState } from "react";
 
-const TRACK_COPY: Record<
-  CaptionTrack,
-  { en: string; zh: string; waiting: string; waitingZh: string }
-> = {
+const TRACK_COPY = {
   original: {
     en: "Original",
     zh: "原文",
@@ -27,9 +25,25 @@ const TRACK_COPY: Record<
   },
 };
 
+function trackCopy(track: string) {
+  if (track === "original" || track === "translation") {
+    return TRACK_COPY[track];
+  }
+
+  const language = headsetLanguageFromPhoneLine(track);
+  const label = language ? TRANSLATION_LANGUAGE_LABELS[language] : "Translation";
+
+  return {
+    en: label,
+    zh: "翻译",
+    waiting: `Waiting for ${label}…`,
+    waitingZh: "等待翻译开始…",
+  };
+}
+
 type TranslationCaptionPageProps = {
   churchSlug: string;
-  track: CaptionTrack;
+  track: string;
   churchName?: string;
 };
 
@@ -51,7 +65,7 @@ export function TranslationCaptionPage({
   churchName: initialChurchName = "",
 }: TranslationCaptionPageProps) {
   const parsedSlug = parseChurchSlug(churchSlug);
-  const copy = TRACK_COPY[track];
+  const copy = trackCopy(track);
   const [churchName, setChurchName] = useState(initialChurchName);
   const [lines, setLines] = useState<CaptionLine[]>([]);
   const [partial, setPartial] = useState("");

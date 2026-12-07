@@ -8,6 +8,7 @@ import {
   type SermonLanguageCode,
   type TranslationLanguageCode,
 } from "@/lib/translationLanguages";
+import { readPhoneLineSlug } from "@/lib/translationPhoneLine";
 
 export const CAPTION_TRACKS = ["original", "translation"] as const;
 
@@ -81,13 +82,22 @@ export function emptyCaptionTrackState(): CaptionTrackState {
   };
 }
 
-export function parseCaptionTrack(value: unknown): CaptionTrack | null {
-  return value === "original" || value === "translation" ? value : null;
+/** Primary sermon tracks, or a phone-language slug such as "spanish". */
+export function parseCaptionTrack(value: unknown): string | null {
+  if (value === "original" || value === "translation") {
+    return value;
+  }
+
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  return readPhoneLineSlug(value);
 }
 
 export function getTranslationCaptionPath(
   churchSlug: string,
-  track: CaptionTrack
+  track: string
 ): string {
   return `/captions/${churchSlug}/${track}`;
 }

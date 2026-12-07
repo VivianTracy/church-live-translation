@@ -14,6 +14,7 @@ const RESERVED_CHURCH_SLUGS = new Set([
   "api",
   "auth",
   "health",
+  "churches",
 ]);
 
 export type ChurchRegisterFields = {

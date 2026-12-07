@@ -1,4 +1,6 @@
 import {
+  getCongregationPageUrl,
+  getOperatorGuideUrl,
   getTranslationCaptionUrl,
   getTranslationListenUrl,
 } from "@/lib/audienceUrl";
@@ -52,6 +54,14 @@ export async function GET(request: Request) {
       original: getTranslationCaptionUrl(origin, churchSlug, "original"),
       translation: getTranslationCaptionUrl(origin, churchSlug, "translation"),
     },
+    congregationUrl:
+      churchSlug === LOCAL_LISTEN_CHURCH_SLUG
+        ? null
+        : getCongregationPageUrl(origin, churchSlug),
+    operatorGuideUrl:
+      churchSlug === LOCAL_LISTEN_CHURCH_SLUG
+        ? null
+        : getOperatorGuideUrl(origin, churchSlug),
     churchSlug,
     source,
   });

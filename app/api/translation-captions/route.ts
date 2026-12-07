@@ -5,6 +5,7 @@ import {
 } from "@/lib/churchListen";
 import {
   clearTranslationCaptionSnapshots,
+  clearTranslationCaptionTrack,
   getTranslationCaptionSnapshot,
   updateTranslationCaption,
 } from "@/lib/translationCaptionStore";
@@ -153,7 +154,22 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.clear === true) {
-      await clearTranslationCaptionSnapshots(slug, revision);
+      if (body.track === undefined) {
+        await clearTranslationCaptionSnapshots(slug, revision);
+      } else {
+        const track = parseCaptionTrack(body.track);
+
+        if (!track) {
+          return translationRelayJsonResponse(
+            request,
+            { error: "Choose original, translation, or a phone language." },
+            { status: 400 }
+          );
+        }
+
+        await clearTranslationCaptionTrack(slug, track, revision);
+      }
+
       return translationRelayJsonResponse(request, { success: true });
     }
 

@@ -3,11 +3,15 @@
 import { connectOpenAIAudioTranslation } from "@/lib/openaiAudioTranslationClient";
 import { LOCAL_LISTEN_CHURCH_SLUG } from "@/lib/churchSlug";
 import { createTranslationWavUploader } from "@/lib/translationAudioBroadcast";
+import { createLanguageCaptionPublisher } from "@/lib/translationCaptionBroadcast";
 import {
   clearTranslationListenState,
   saveTranslationListenState,
 } from "@/lib/translationListenApi";
-import type { HeadsetLanguageCode } from "@/lib/translationLanguages";
+import {
+  TRANSLATION_LANGUAGE_LABELS,
+  type HeadsetLanguageCode,
+} from "@/lib/translationLanguages";
 import { readPhoneLineSlug } from "@/lib/translationPhoneLine";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -32,6 +36,16 @@ export function usePhoneTranslationLine(options: {
   const deviceIdRef = useRef(options.deviceId);
   const primaryLiveRef = useRef(options.primaryLive);
   const lineIdRef = useRef(options.lineId);
+  const captionRef = useRef<ReturnType<typeof createLanguageCaptionPublisher> | null>(
+    null
+  );
+
+  const releaseCaptions = useCallback(() => {
+    const publisher = captionRef.current;
+    captionRef.current = null;
+    publisher?.stop();
+    publisher?.clear();
+  }, []);
 
   useEffect(() => {
     churchSlugRef.current = churchSlug;
@@ -52,10 +66,12 @@ export function usePhoneTranslationLine(options: {
     const slug = churchSlugRef.current;
     const lineId = readPhoneLineSlug(lineIdRef.current);
 
+    releaseCaptions();
+
     if (slug && lineId) {
       void clearTranslationListenState(slug, lineId).catch(() => undefined);
     }
-  }, []);
+  }, [releaseCaptions]);
 
   useEffect(() => {
     if (!options.primaryLive && activeRef.current) {
@@ -104,11 +120,13 @@ export function usePhoneTranslationLine(options: {
       const slug = churchSlugRef.current;
       const lineId = readPhoneLineSlug(lineIdRef.current);
 
+      releaseCaptions();
+
       if (slug && lineId) {
         void clearTranslationListenState(slug, lineId).catch(() => undefined);
       }
     };
-  }, []);
+  }, [releaseCaptions]);
 
   const startPhoneLine = useCallback(
     async (language: HeadsetLanguageCode, inputDeviceId = "") => {
@@ -130,6 +148,21 @@ export function usePhoneTranslationLine(options: {
       setStatus("connecting");
 
       const slug = churchSlugRef.current;
+      const captions = createLanguageCaptionPublisher({
+        churchSlug: slug,
+        track: lineId,
+        getLanguage: () => ({
+          label: TRANSLATION_LANGUAGE_LABELS[language],
+          code: language,
+        }),
+        onError: (message) => {
+          if (generationRef.current === generation) {
+            setError(message);
+          }
+        },
+      });
+      captionRef.current = captions;
+      captions.clear();
       const uploadChunk = createTranslationWavUploader(
         slug,
         (message) => setError(message),
@@ -149,6 +182,18 @@ export function usePhoneTranslationLine(options: {
           outputLanguage: language,
           playLocally: false,
           onWavChunk: uploadChunk,
+          onCaption: (update) => {
+            if (generationRef.current !== generation || update.track !== "translation") {
+              return;
+            }
+
+            if (update.final) {
+              captions.finish(update.text);
+              return;
+            }
+
+            captions.append(update.text);
+          },
           onTranslatingChange: (isTranslating) => {
             if (generationRef.current !== generation) {
               return;
@@ -169,6 +214,7 @@ export function usePhoneTranslationLine(options: {
             setStatus("failed");
             activeRef.current = false;
             void connection.then((session) => session.stop());
+            releaseCaptions();
             void clearTranslationListenState(slug, lineId).catch(() => undefined);
           },
           onConnectionLost: () => {
@@ -180,6 +226,7 @@ export function usePhoneTranslationLine(options: {
             setStatus("failed");
             activeRef.current = false;
             void connection.then((session) => session.stop());
+            releaseCaptions();
             void clearTranslationListenState(slug, lineId).catch(() => undefined);
           },
         });
@@ -189,6 +236,7 @@ export function usePhoneTranslationLine(options: {
 
         if (generationRef.current !== generation) {
           session.stop();
+          releaseCaptions();
           return;
         }
       } catch (startError) {
@@ -198,6 +246,7 @@ export function usePhoneTranslationLine(options: {
 
         activeRef.current = false;
         connectionRef.current = null;
+        releaseCaptions();
         setStatus("failed");
         setError(
           startError instanceof Error
@@ -207,7 +256,7 @@ export function usePhoneTranslationLine(options: {
         void clearTranslationListenState(slug, lineId).catch(() => undefined);
       }
     },
-    []
+    [releaseCaptions]
   );
 
   return {

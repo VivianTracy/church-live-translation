@@ -22,6 +22,7 @@ describe("church registration input", () => {
     expect(parseRegisterChurchSlug("login")).toBeNull();
     expect(parseRegisterChurchSlug("operator")).toBeNull();
     expect(parseRegisterChurchSlug("operator-languages")).toBeNull();
+    expect(parseRegisterChurchSlug("churches")).toBeNull();
     expect(parseChurchNickname("local")).toBeNull();
     expect(parseChurchNickname("")).toBeNull();
     expect(parseChurchNickname("和平教会")).toBeNull();

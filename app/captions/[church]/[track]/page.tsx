@@ -2,6 +2,8 @@ import { TranslationCaptionPage } from "@/components/TranslationCaptionPage";
 import { getActiveChurchBySlug } from "@/lib/churchListen";
 import { parseChurchSlug } from "@/lib/churchSlug";
 import { parseCaptionTrack } from "@/lib/translationCaptionTrack";
+import { TRANSLATION_LANGUAGE_LABELS } from "@/lib/translationLanguages";
+import { headsetLanguageFromPhoneLine } from "@/lib/translationPhoneLine";
 import type { Metadata } from "next";
 
 type CaptionChurchPageProps = {
@@ -13,12 +15,15 @@ export async function generateMetadata({
 }: CaptionChurchPageProps): Promise<Metadata> {
   const { track } = await params;
   const parsed = parseCaptionTrack(track);
+  const phoneLanguage = parsed ? headsetLanguageFromPhoneLine(parsed) : null;
   const title =
     parsed === "translation"
       ? "Translation captions"
       : parsed === "original"
         ? "Original captions"
-        : "Captions";
+        : phoneLanguage
+          ? `${TRANSLATION_LANGUAGE_LABELS[phoneLanguage]} captions`
+          : "Captions";
 
   return {
     title: `${title} · Church Translation`,
@@ -57,7 +62,7 @@ export default async function CaptionChurchPage({
     return (
       <CaptionLinkMessage
         title="This caption link is not valid."
-        body="Scan the original or translation QR code on the operator screen again."
+        body="Open the listener page again and choose the language you want to read."
       />
     );
   }

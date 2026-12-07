@@ -12,7 +12,7 @@ import {
 export type CaptionPostBody = {
   clear?: boolean;
   revision: number;
-  track?: CaptionTrack;
+  track?: string;
   text?: string;
   final?: boolean;
   languageLabel?: string;
@@ -34,7 +34,7 @@ export function resetCaptionRevisionClockForTests(): void {
 
 function captionRequestPath(
   churchSlug: string,
-  track?: CaptionTrack,
+  track?: string,
   afterSeq?: number
 ): string {
   const url = new URL(
@@ -125,6 +125,17 @@ export function clearTranslationCaptions(churchSlug: string): Promise<void> {
   });
 }
 
+export function clearLanguageCaptions(
+  churchSlug: string,
+  track: string
+): Promise<void> {
+  return enqueueCaptionPost(churchSlug, {
+    clear: true,
+    track,
+    revision: nextCaptionRevision(),
+  });
+}
+
 function isCaptionLine(value: unknown): value is CaptionLine {
   if (!value || typeof value !== "object") {
     return false;
@@ -140,7 +151,7 @@ function isCaptionLine(value: unknown): value is CaptionLine {
 
 export async function loadTranslationCaptions(
   churchSlug: string,
-  track: CaptionTrack,
+  track: string,
   afterSeq: number
 ): Promise<CaptionFeed & { churchName?: string | null }> {
   const response = await fetchWithTimeout(
@@ -237,6 +248,56 @@ export function createTranslationCaptionPublisher(options: {
     stop() {
       original.stop();
       translation.stop();
+    },
+  };
+}
+
+/** Publishes one phone language. The spoken text stays on the original page. */
+export function createLanguageCaptionPublisher(options: {
+  churchSlug: string;
+  track: string;
+  getLanguage: () => CaptionLanguage;
+  onError: (message: string) => void;
+}) {
+  let lastErrorAt = 0;
+
+  const report = (error: unknown) => {
+    const now = Date.now();
+
+    if (now - lastErrorAt < 10_000) {
+      return;
+    }
+
+    lastErrorAt = now;
+    options.onError(captionRelayError(error));
+  };
+
+  const publisher = createCaptionTrackPublisher((update) => {
+    const language = options.getLanguage();
+
+    void enqueueCaptionPost(options.churchSlug, {
+      track: options.track,
+      text: update.text.slice(0, 4000),
+      final: update.final,
+      revision: nextCaptionRevision(),
+      languageLabel: language.label,
+      languageCode: language.code,
+    }).catch(report);
+  });
+
+  return {
+    append(text: string) {
+      publisher.append(text);
+    },
+    finish(text: string) {
+      publisher.finish(text);
+    },
+    clear() {
+      publisher.reset();
+      void clearLanguageCaptions(options.churchSlug, options.track).catch(report);
+    },
+    stop() {
+      publisher.stop();
     },
   };
 }

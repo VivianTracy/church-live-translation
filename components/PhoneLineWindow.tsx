@@ -1,7 +1,10 @@
 "use client";
 
 import { LiveUrlQrCode } from "@/components/LiveUrlQrCode";
-import { getPhoneTranslationListenUrl } from "@/lib/audienceUrl";
+import {
+  getPhoneTranslationListenUrl,
+  getTranslationCaptionUrl,
+} from "@/lib/audienceUrl";
 import { LOCAL_LISTEN_CHURCH_SLUG } from "@/lib/churchSlug";
 import {
   loadStoredAudioInputSource,
@@ -44,6 +47,7 @@ export function PhoneLineWindow() {
     useState<HeadsetLanguageCode | null>(null);
   const [primaryLive, setPrimaryLive] = useState(false);
   const [listenUrl, setListenUrl] = useState("");
+  const [captionUrl, setCaptionUrl] = useState("");
   const churchSlug = account?.churchSlug;
   const lineId = phoneLanguageSlug(language);
 
@@ -133,24 +137,26 @@ export function PhoneLineWindow() {
   useEffect(() => {
     const slug = churchSlug || LOCAL_LISTEN_CHURCH_SLUG;
 
+    const applyUrls = (origin: string) => {
+      setListenUrl(getPhoneTranslationListenUrl(origin, slug, lineId));
+      setCaptionUrl(getTranslationCaptionUrl(origin, slug, lineId));
+    };
+
     void fetch("/api/audience-url")
       .then((response) => response.json() as Promise<{ listenUrl?: string }>)
       .then((data) => {
-        if (data.listenUrl) {
-          setListenUrl(
-            `${data.listenUrl.replace(/\/$/, "")}/phone/${lineId}`
-          );
+        const marker = "/listen/";
+        const index = data.listenUrl?.lastIndexOf(marker) ?? -1;
+
+        if (data.listenUrl && index >= 0) {
+          applyUrls(data.listenUrl.slice(0, index));
           return;
         }
 
-        setListenUrl(
-          getPhoneTranslationListenUrl(window.location.origin, slug, lineId)
-        );
+        applyUrls(window.location.origin);
       })
       .catch(() => {
-        setListenUrl(
-          getPhoneTranslationListenUrl(window.location.origin, slug, lineId)
-        );
+        applyUrls(window.location.origin);
       });
   }, [churchSlug, lineId]);
 
@@ -164,8 +170,8 @@ export function PhoneLineWindow() {
           {account?.churchName || "Church Translation"}
         </h1>
         <p className="mt-2 text-sm text-slate-600">
-          Choose the language, then share this QR code. People tap Listen and
-          use headphones. Closing this window stops this language.
+          Choose the language, then share these codes. One is for listening.
+          One is for reading. Closing this window stops this language.
         </p>
         {headsetLanguage ? (
           <p className="mt-2 text-sm text-slate-600">
@@ -255,12 +261,27 @@ export function PhoneLineWindow() {
 
       {listenUrl ? (
         <div className="space-y-3">
-          <p className="text-sm text-slate-600">
-            People who want {TRANSLATION_LANGUAGE_LABELS[language]} scan this
-            code.
+          <p className="text-sm font-semibold text-slate-900">
+            Hear {TRANSLATION_LANGUAGE_LABELS[language]}
           </p>
-          <LiveUrlQrCode url={listenUrl} />
+          <p className="text-sm text-slate-600">
+            People tap Listen and use headphones.
+          </p>
+          <LiveUrlQrCode url={listenUrl} size={168} />
           <p className="break-all font-mono text-xs text-slate-500">{listenUrl}</p>
+        </div>
+      ) : null}
+
+      {captionUrl ? (
+        <div className="space-y-3">
+          <p className="text-sm font-semibold text-slate-900">
+            Read {TRANSLATION_LANGUAGE_LABELS[language]}
+          </p>
+          <p className="text-sm text-slate-600">
+            The translated text for anyone who needs to read it.
+          </p>
+          <LiveUrlQrCode url={captionUrl} size={168} />
+          <p className="break-all font-mono text-xs text-slate-500">{captionUrl}</p>
         </div>
       ) : null}
     </section>
