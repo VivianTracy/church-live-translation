@@ -1,13 +1,7 @@
-import { sendSessionTranscriptEmail, transcriptEmailConfig } from "@/lib/sessionTranscriptEmail";
 import {
-  formatSessionTranscriptEmail,
-  formatTranscriptWhen,
   groupTranscriptLines,
-  isTranscriptEmail,
-  readTranscriptTracks,
   shouldSaveSessionTranscript,
   cleanTranscriptLine,
-  type TranscriptTrack,
 } from "@/lib/sessionTranscript";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
@@ -23,14 +17,10 @@ type LineRow = {
 
 type SavedTranscript = {
   id: string;
-  email_sent_at: string | null;
-  tracks: unknown;
-  duration_seconds: number;
 };
 
 export type FinishedSessionTranscript = {
   saved: boolean;
-  emailed: boolean;
 };
 
 function adminClient() {
@@ -151,7 +141,7 @@ async function loadSavedTranscript(
 ): Promise<SavedTranscript | null> {
   const { data, error } = await adminClient()
     .from("translation_session_transcripts")
-    .select("id, email_sent_at, tracks, duration_seconds")
+    .select("id")
     .eq("session_event_id", sessionEventId)
     .eq("church_id", churchId)
     .maybeSingle();
@@ -185,97 +175,31 @@ async function sessionStartedAt(
   return typeof data?.created_at === "string" ? data.created_at : null;
 }
 
-async function emailSavedTranscript(input: {
-  saved: SavedTranscript;
-  churchName: string;
-  email: string;
-  whenLabel: string;
-  durationSeconds: number;
-  tracks: TranscriptTrack[];
-}): Promise<boolean> {
-  const email = input.email.trim();
-
-  if (!isTranscriptEmail(email)) {
-    return false;
-  }
-
-  if (!transcriptEmailConfig()) {
-    console.error(
-      "Transcript saved but email was not sent. Set RESEND_API_KEY and TRANSCRIPT_FROM_EMAIL."
-    );
-    return false;
-  }
-
-  const claimedAt = new Date().toISOString();
-  const { data: claimed, error: claimError } = await adminClient()
-    .from("translation_session_transcripts")
-    .update({ email_sent_at: claimedAt, sent_to_email: email })
-    .eq("id", input.saved.id)
-    .is("email_sent_at", null)
-    .select("id")
-    .maybeSingle();
-
-  if (claimError) {
-    throw new Error(claimError.message);
-  }
-
-  if (!claimed) {
-    return true;
-  }
-
-  const message = formatSessionTranscriptEmail({
-    churchName: input.churchName,
-    whenLabel: input.whenLabel,
-    durationSeconds: input.durationSeconds,
-    tracks: input.tracks,
-  });
-  const sent = await sendSessionTranscriptEmail({
-    to: email,
-    subject: message.subject,
-    text: message.text,
-  });
-
-  if (sent) {
-    return true;
-  }
-
-  await adminClient()
-    .from("translation_session_transcripts")
-    .update({ email_sent_at: null, sent_to_email: null })
-    .eq("id", input.saved.id)
-    .eq("email_sent_at", claimedAt);
-
-  return false;
-}
-
 export async function finishSessionTranscript(input: {
   sessionEventId: string;
   churchId: string;
-  churchName: string;
   durationSeconds: number;
-  email: string | null;
 }): Promise<FinishedSessionTranscript> {
   if (!isSupabaseAdminConfigured() || !isSessionEventId(input.sessionEventId)) {
-    return { saved: false, emailed: false };
+    return { saved: false };
   }
 
   const startedAt = await sessionStartedAt(input.sessionEventId, input.churchId);
 
   if (!startedAt) {
-    return { saved: false, emailed: false };
+    return { saved: false };
   }
 
   if (!shouldSaveSessionTranscript(input.durationSeconds)) {
     await deleteTranscriptLines(input.sessionEventId, input.churchId);
-    return { saved: false, emailed: false };
+    return { saved: false };
   }
 
-  let saved = await loadSavedTranscript(input.sessionEventId, input.churchId);
-  let tracks = readTranscriptTracks(saved?.tracks);
+  const saved = await loadSavedTranscript(input.sessionEventId, input.churchId);
 
   if (!saved) {
     const lines = await loadTranscriptLines(input.sessionEventId, input.churchId);
-    tracks = groupTranscriptLines(
+    const tracks = groupTranscriptLines(
       lines.map((line) => ({
         track: line.track,
         languageLabel: line.language_label,
@@ -284,7 +208,7 @@ export async function finishSessionTranscript(input: {
     );
 
     if (tracks.length === 0) {
-      return { saved: false, emailed: false };
+      return { saved: false };
     }
 
     const { data, error } = await adminClient()
@@ -295,43 +219,20 @@ export async function finishSessionTranscript(input: {
         duration_seconds: input.durationSeconds,
         tracks,
       })
-      .select("id, email_sent_at, tracks, duration_seconds")
+      .select("id")
       .single();
 
     if (error?.code === "23505") {
-      saved = await loadSavedTranscript(input.sessionEventId, input.churchId);
-      tracks = readTranscriptTracks(saved?.tracks);
+      const existing = await loadSavedTranscript(input.sessionEventId, input.churchId);
+
+      if (!existing) {
+        throw new Error(error.message);
+      }
     } else if (error || !data?.id) {
       throw new Error(error?.message ?? "Could not save the transcript.");
-    } else {
-      saved = data as SavedTranscript;
     }
-
-    await deleteTranscriptLines(input.sessionEventId, input.churchId);
-  } else {
-    await deleteTranscriptLines(input.sessionEventId, input.churchId);
   }
 
-  if (!saved) {
-    return { saved: false, emailed: false };
-  }
-
-  if (saved.email_sent_at) {
-    return { saved: true, emailed: true };
-  }
-
-  const started = new Date(startedAt);
-  const whenLabel = Number.isNaN(started.getTime())
-    ? ""
-    : formatTranscriptWhen(started);
-  const emailed = await emailSavedTranscript({
-    saved,
-    churchName: input.churchName,
-    email: input.email ?? "",
-    whenLabel,
-    durationSeconds: input.durationSeconds,
-    tracks,
-  });
-
-  return { saved: true, emailed };
+  await deleteTranscriptLines(input.sessionEventId, input.churchId);
+  return { saved: true };
 }

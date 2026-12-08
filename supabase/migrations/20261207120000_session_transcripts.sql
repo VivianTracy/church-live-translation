@@ -25,8 +25,6 @@ create table if not exists public.translation_session_transcripts (
   session_event_id uuid not null unique references public.translation_session_events (id) on delete cascade,
   church_id uuid not null references public.churches (id) on delete cascade,
   duration_seconds integer not null,
-  sent_to_email text,
-  email_sent_at timestamptz,
   tracks jsonb not null,
   created_at timestamptz not null default now(),
   constraint translation_session_transcripts_duration_min check (duration_seconds > 1200)

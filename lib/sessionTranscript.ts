@@ -1,6 +1,4 @@
-import { formatMinutes } from "@/lib/translationUsage";
-
-/** Save and email only when the sermon ran longer than 20 minutes. */
+/** Save the sermon only when it ran longer than 20 minutes. */
 export const MIN_SAVED_TRANSCRIPT_SECONDS = 20 * 60;
 
 /** Phone lines can still post for a moment after Stop. */
@@ -35,11 +33,6 @@ export function cleanTranscriptLine(value: string): string {
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
     .trim()
     .slice(0, 4000);
-}
-
-export function isTranscriptEmail(value: string): boolean {
-  const email = value.trim();
-  return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 function trackRank(track: string): number {
@@ -107,72 +100,4 @@ export function groupTranscriptLines(lines: TranscriptLine[]): TranscriptTrack[]
       };
     })
     .filter((track) => track.text.length > 0);
-}
-
-export function readTranscriptTracks(value: unknown): TranscriptTrack[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.flatMap((item) => {
-    if (!item || typeof item !== "object") {
-      return [];
-    }
-
-    const track = item as Partial<TranscriptTrack>;
-
-    if (
-      typeof track.track !== "string" ||
-      typeof track.label !== "string" ||
-      typeof track.text !== "string" ||
-      !track.text.trim()
-    ) {
-      return [];
-    }
-
-    return [
-      {
-        track: track.track,
-        label: track.label,
-        text: track.text,
-      },
-    ];
-  });
-}
-
-export function formatTranscriptWhen(
-  date: Date,
-  timeZone = "America/New_York"
-): string {
-  return new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    dateStyle: "full",
-    timeStyle: "short",
-  }).format(date);
-}
-
-export function formatSessionTranscriptEmail(input: {
-  churchName: string;
-  whenLabel: string;
-  durationSeconds: number;
-  tracks: TranscriptTrack[];
-}): { subject: string; text: string } {
-  const churchName = input.churchName.replace(/[\r\n]/g, " ").trim() || "Church";
-  const sections = input.tracks.map((track) => `${track.label}\n${track.text}`);
-  let text = [
-    churchName,
-    input.whenLabel,
-    `Length: ${formatMinutes(Math.floor(input.durationSeconds / 60))}`,
-    "",
-    sections.join("\n\n"),
-  ].join("\n");
-
-  if (text.length > 80_000) {
-    text = `${text.slice(0, 80_000)}\n\n[The email copy was shortened. The full transcript is saved.]`;
-  }
-
-  return {
-    subject: `${churchName} sermon transcript`.slice(0, 200),
-    text,
-  };
 }

@@ -99,9 +99,7 @@ export async function POST(request: Request) {
     const transcript = await finishSessionTranscript({
       sessionEventId: transcriptSessionId,
       churchId: operator.churchId,
-      churchName: operator.churchName,
       durationSeconds: transcriptDurationSeconds,
-      email: operator.email,
     });
 
     return NextResponse.json({
@@ -114,7 +112,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       recorded,
-      transcript: { saved: false, emailed: false },
+      transcript: { saved: false },
     });
   }
 }
